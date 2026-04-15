@@ -2,6 +2,11 @@ import { envSchema } from "./schemas";
 
 export type AppConfig = ReturnType<typeof loadConfig>;
 
+const DEFAULT_LLM_BASE_URL = {
+  openrouter: "https://openrouter.ai/api/v1",
+  openai: "https://api.openai.com/v1",
+} as const;
+
 function withoutTrailingSlash(value: string) {
   return value.replace(/\/+$/, "");
 }
@@ -10,6 +15,10 @@ export function loadConfig(
   env: Record<string, string | undefined> = process.env,
 ) {
   const parsed = envSchema.parse(env);
+  const llmBaseUrl =
+    parsed.LLM_BASE_URL && parsed.LLM_BASE_URL.length > 0
+      ? parsed.LLM_BASE_URL
+      : DEFAULT_LLM_BASE_URL[parsed.LLM_PROVIDER];
 
   return {
     server: {
@@ -21,9 +30,9 @@ export function loadConfig(
     },
     llm: {
       apiKey: parsed.LLM_API_KEY,
-      baseURL: withoutTrailingSlash(parsed.LLM_BASE_URL),
+      provider: parsed.LLM_PROVIDER,
+      baseURL: withoutTrailingSlash(llmBaseUrl),
       model: parsed.LLM_MODEL,
-      compatibility: parsed.LLM_COMPATIBILITY,
       timeoutMs: parsed.LLM_TIMEOUT_MS,
     },
     bark: {

@@ -3,10 +3,10 @@ import { createBarkForwarder } from "./bark";
 import { createSmsClassifier } from "./classifier";
 import { loadConfig } from "./config";
 import { logger } from "./logger";
-import { createOpenRouterModel } from "./providers/openrouter";
+import { createLanguageModel } from "./providers";
 
 const config = loadConfig();
-const model = createOpenRouterModel(config);
+const model = createLanguageModel(config);
 
 const app = createApp({
   webhookToken: config.auth.webhookToken,
@@ -32,6 +32,7 @@ const server = Bun.serve({
 logger.info("server started", {
   host: config.server.host,
   port: config.server.port,
+  llm_provider: config.llm.provider,
   llm_base_url: config.llm.baseURL,
   llm_model: config.llm.model,
 });
