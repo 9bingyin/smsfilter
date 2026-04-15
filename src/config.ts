@@ -34,6 +34,11 @@ export function loadConfig(
       baseURL: withoutTrailingSlash(llmBaseUrl),
       model: parsed.LLM_MODEL,
       timeoutMs: parsed.LLM_TIMEOUT_MS,
+      reasoning: {
+        enabled: parsed.LLM_REASONING_ENABLED,
+        level: parsed.LLM_REASONING_LEVEL,
+        maxTokens: parsed.LLM_REASONING_MAX_TOKENS,
+      },
     },
     bark: {
       baseURL: withoutTrailingSlash(parsed.BARK_BASE_URL),

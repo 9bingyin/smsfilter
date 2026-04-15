@@ -9,6 +9,9 @@ const baseEnv = {
   LLM_API_KEY: "test-key",
   LLM_MODEL: "openai/gpt-4o-mini",
   LLM_TIMEOUT_MS: "15000",
+  LLM_REASONING_ENABLED: "false",
+  LLM_REASONING_LEVEL: "medium",
+  LLM_REASONING_MAX_TOKENS: "",
   BARK_BASE_URL: "https://api.day.app",
   BARK_DEVICE_KEY: "device-key",
   BARK_ICON_URL:
@@ -49,5 +52,22 @@ describe("loadConfig", () => {
     });
 
     expect(config.llm.baseURL).toBe("https://proxy.example.com/v1");
+  });
+
+  it("parses reasoning settings", () => {
+    const config = loadConfig({
+      ...baseEnv,
+      LLM_PROVIDER: "openrouter",
+      LLM_BASE_URL: "",
+      LLM_REASONING_ENABLED: "true",
+      LLM_REASONING_LEVEL: "high",
+      LLM_REASONING_MAX_TOKENS: "512",
+    });
+
+    expect(config.llm.reasoning).toEqual({
+      enabled: true,
+      level: "high",
+      maxTokens: 512,
+    });
   });
 });

@@ -20,6 +20,30 @@ export const envSchema = z.object({
   LLM_BASE_URL: z.string().trim().url().optional().or(z.literal("")),
   LLM_MODEL: z.string().trim().min(1).default("openai/gpt-4o-mini"),
   LLM_TIMEOUT_MS: z.coerce.number().int().min(1000).default(15000),
+  LLM_REASONING_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+  LLM_REASONING_LEVEL: z
+    .enum(["minimal", "low", "medium", "high", "xhigh"])
+    .default("medium"),
+  LLM_REASONING_MAX_TOKENS: z
+    .string()
+    .trim()
+    .optional()
+    .or(z.literal(""))
+    .transform((value) => {
+      if (!value) {
+        return undefined;
+      }
+
+      const parsed = Number(value);
+      if (!Number.isInteger(parsed) || parsed <= 0) {
+        throw new Error("LLM_REASONING_MAX_TOKENS must be a positive integer");
+      }
+
+      return parsed;
+    }),
   BARK_BASE_URL: z.string().trim().url().default("https://api.day.app"),
   BARK_DEVICE_KEY: z.string().trim().min(1, "BARK_DEVICE_KEY is required"),
   BARK_ICON_URL: z

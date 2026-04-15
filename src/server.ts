@@ -6,12 +6,13 @@ import { logger } from "./logger";
 import { createLanguageModel } from "./providers";
 
 const config = loadConfig();
-const model = createLanguageModel(config);
+const runtimeConfig = createLanguageModel(config);
 
 const app = createApp({
   webhookToken: config.auth.webhookToken,
   classifySms: createSmsClassifier({
-    model,
+    model: runtimeConfig.model,
+    providerOptions: runtimeConfig.providerOptions,
     timeoutMs: config.llm.timeoutMs,
   }),
   forwardToBark: createBarkForwarder({
@@ -35,6 +36,9 @@ logger.info("server started", {
   llm_provider: config.llm.provider,
   llm_base_url: config.llm.baseURL,
   llm_model: config.llm.model,
+  llm_reasoning_enabled: config.llm.reasoning.enabled,
+  llm_reasoning_level: config.llm.reasoning.level,
+  llm_reasoning_max_tokens: config.llm.reasoning.maxTokens ?? null,
 });
 
 export default server;

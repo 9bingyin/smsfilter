@@ -1,3 +1,4 @@
+import type { LanguageModelV3CallOptions } from "@ai-sdk/provider";
 import { generateObject, type LanguageModel } from "ai";
 
 import { AppError } from "./errors";
@@ -23,12 +24,14 @@ export type ClassifySms = (payload: SmsPayload) => Promise<SmsDecision>;
 
 export function createSmsClassifier(options: {
   model: LanguageModel;
+  providerOptions?: LanguageModelV3CallOptions["providerOptions"];
   timeoutMs: number;
 }): ClassifySms {
   return async (payload) => {
     try {
       const result = await generateObject({
         model: options.model,
+        providerOptions: options.providerOptions,
         schema: smsDecisionSchema,
         system: SYSTEM_PROMPT,
         prompt: [
