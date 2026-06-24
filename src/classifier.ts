@@ -2,6 +2,7 @@ import type { LanguageModelV3CallOptions } from "@ai-sdk/provider";
 import { generateObject, type LanguageModel } from "ai";
 
 import { AppError } from "./errors";
+import { retry } from "./retry";
 import { smsDecisionSchema } from "./schemas";
 import type { SmsDecision, SmsPayload } from "./types";
 
@@ -29,20 +30,24 @@ export function createSmsClassifier(options: {
 }): ClassifySms {
   return async (payload) => {
     try {
-      const result = await generateObject({
-        model: options.model,
-        providerOptions: options.providerOptions,
-        schema: smsDecisionSchema,
-        system: SYSTEM_PROMPT,
-        prompt: [
-          "请判断以下短信是否需要转发。",
-          `sender: ${payload.sender}`,
-          `timestamp: ${payload.timestamp}`,
-          `message: ${payload.message}`,
-        ].join("\n"),
-        temperature: 0,
-        abortSignal: AbortSignal.timeout(options.timeoutMs),
-      });
+      const result = await retry(
+        () =>
+          generateObject({
+            model: options.model,
+            providerOptions: options.providerOptions,
+            schema: smsDecisionSchema,
+            system: SYSTEM_PROMPT,
+            prompt: [
+              "请判断以下短信是否需要转发。",
+              `sender: ${payload.sender}`,
+              `timestamp: ${payload.timestamp}`,
+              `message: ${payload.message}`,
+            ].join("\n"),
+            temperature: 0,
+            abortSignal: AbortSignal.timeout(options.timeoutMs),
+          }),
+        { attempts: 3 },
+      );
 
       return result.object;
     } catch (error) {

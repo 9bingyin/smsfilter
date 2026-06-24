@@ -1,5 +1,11 @@
 import { AppError } from "./errors";
+import { retry } from "./retry";
 import type { SmsPayload } from "./types";
+
+type FetchImpl = (
+  input: string | URL | Request,
+  init?: RequestInit,
+) => Promise<Response>;
 
 export function buildBarkUrl(options: {
   baseURL: string;
@@ -22,7 +28,7 @@ export function createBarkForwarder(options: {
   deviceKey: string;
   iconUrl: string;
   timeoutMs: number;
-  fetchImpl?: typeof fetch;
+  fetchImpl?: FetchImpl;
 }): ForwardToBark {
   const fetchImpl = options.fetchImpl ?? fetch;
 
@@ -35,21 +41,32 @@ export function createBarkForwarder(options: {
       message: payload.message,
     });
 
-    let response: Response;
-
     try {
-      response = await fetchImpl(url, {
-        method: "GET",
-        signal: AbortSignal.timeout(options.timeoutMs),
-      });
+      await retry(
+        async () => {
+          const response = await fetchImpl(url, {
+            method: "GET",
+            signal: AbortSignal.timeout(options.timeoutMs),
+          });
+
+          if (!response.ok) {
+            throw new AppError(
+              "Bark returned non-2xx response",
+              502,
+              "bark_failed",
+            );
+          }
+        },
+        { attempts: 3 },
+      );
     } catch (error) {
+      if (error instanceof AppError) {
+        throw error;
+      }
+
       throw new AppError("Bark request failed", 502, "bark_failed", {
         cause: error,
       });
-    }
-
-    if (!response.ok) {
-      throw new AppError("Bark returned non-2xx response", 502, "bark_failed");
     }
 
     return url;
