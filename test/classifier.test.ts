@@ -42,7 +42,9 @@ describe("createSmsClassifier", () => {
       timeoutMs: 1000,
     });
 
-    await expect(classifySms(payload)).resolves.toEqual({
+    const decision = await classifySms(payload);
+
+    expect(decision).toEqual({
       is_spam: false,
       reason: "登录验证码短信，需要转发",
     });
@@ -61,9 +63,18 @@ describe("createSmsClassifier", () => {
       timeoutMs: 1000,
     });
 
-    await expect(classifySms(payload)).rejects.toThrow(
-      "LLM classification failed",
-    );
+    let error: unknown;
+    try {
+      await classifySms(payload);
+    } catch (caughtError) {
+      error = caughtError;
+    }
+
+    expect(error).toBeInstanceOf(Error);
+    if (!(error instanceof Error)) {
+      throw new Error("Expected classifySms to throw an Error");
+    }
+    expect(error.message).toBe("LLM classification failed");
     expect(attempts).toBe(3);
   });
 });

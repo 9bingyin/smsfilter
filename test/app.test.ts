@@ -345,7 +345,9 @@ describe("createBarkForwarder", () => {
       },
     });
 
-    await expect(forwardToBark(payload)).resolves.toBe(
+    const barkUrl = await forwardToBark(payload);
+
+    expect(barkUrl).toBe(
       "https://api.day.app/device-key/10690000/%E3%80%90%E6%B5%8B%E8%AF%95%E3%80%91%E6%82%A8%E7%9A%84%E9%AA%8C%E8%AF%81%E7%A0%81%E6%98%AF%20123456%EF%BC%8C5%20%E5%88%86%E9%92%9F%E5%86%85%E6%9C%89%E6%95%88%E3%80%82?icon=https%3A%2F%2Fexample.com%2Ficon.png",
     );
     expect(attempts).toBe(3);
@@ -364,9 +366,18 @@ describe("createBarkForwarder", () => {
       },
     });
 
-    await expect(forwardToBark(payload)).rejects.toThrow(
-      "Bark returned non-2xx response",
-    );
+    let error: unknown;
+    try {
+      await forwardToBark(payload);
+    } catch (caughtError) {
+      error = caughtError;
+    }
+
+    expect(error).toBeInstanceOf(Error);
+    if (!(error instanceof Error)) {
+      throw new Error("Expected forwardToBark to throw an Error");
+    }
+    expect(error.message).toBe("Bark returned non-2xx response");
     expect(attempts).toBe(3);
   });
 });
