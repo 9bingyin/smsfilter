@@ -2,10 +2,13 @@ import { describe, expect, it, mock } from "bun:test";
 
 import type { SmsPayload } from "../src/types";
 
-const generateObjectMock = mock();
+const generateTextMock = mock();
 
 mock.module("ai", () => ({
-  generateObject: generateObjectMock,
+  generateText: generateTextMock,
+  Output: {
+    object: ({ schema }: { schema: unknown }) => ({ schema }),
+  },
 }));
 
 const { createSmsClassifier } = await import("../src/classifier");
@@ -19,7 +22,7 @@ const payload: SmsPayload = {
 describe("createSmsClassifier", () => {
   it("retries LLM classification until success", async () => {
     let attempts = 0;
-    generateObjectMock.mockImplementation(async () => {
+    generateTextMock.mockImplementation(async () => {
       attempts += 1;
 
       if (attempts < 3) {
@@ -27,7 +30,7 @@ describe("createSmsClassifier", () => {
       }
 
       return {
-        object: {
+        output: {
           is_spam: false,
           reason: "登录验证码短信，需要转发",
         },
@@ -48,7 +51,7 @@ describe("createSmsClassifier", () => {
 
   it("stops retrying LLM classification after 3 attempts", async () => {
     let attempts = 0;
-    generateObjectMock.mockImplementation(async () => {
+    generateTextMock.mockImplementation(async () => {
       attempts += 1;
       throw new Error("llm failed");
     });

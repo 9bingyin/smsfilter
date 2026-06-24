@@ -1,5 +1,5 @@
 import type { LanguageModelV3CallOptions } from "@ai-sdk/provider";
-import { generateObject, type LanguageModel } from "ai";
+import { generateText, type LanguageModel, Output } from "ai";
 
 import { AppError } from "./errors";
 import { retry } from "./retry";
@@ -32,10 +32,12 @@ export function createSmsClassifier(options: {
     try {
       const result = await retry(
         () =>
-          generateObject({
+          generateText({
             model: options.model,
-            providerOptions: options.providerOptions,
-            schema: smsDecisionSchema,
+            ...(options.providerOptions
+              ? { providerOptions: options.providerOptions }
+              : {}),
+            output: Output.object({ schema: smsDecisionSchema }),
             system: SYSTEM_PROMPT,
             prompt: [
               "请判断以下短信是否需要转发。",
@@ -49,7 +51,7 @@ export function createSmsClassifier(options: {
         { attempts: 3 },
       );
 
-      return result.object;
+      return result.output;
     } catch (error) {
       throw new AppError("LLM classification failed", 502, "llm_failed", {
         cause: error,
