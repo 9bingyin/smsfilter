@@ -13,7 +13,7 @@ POST /sms?token=YOUR_WEBHOOK_TOKEN
 Content-Type: application/json
 ```
 
-请求体：
+直接提交：
 
 ```json
 {
@@ -22,6 +22,22 @@ Content-Type: application/json
   "timestamp": "时间戳"
 }
 ```
+
+VoCat Webhook 也可以打到同一个地址。在 VoCat 里把 Webhook URL 填成 `http://<host>:<port>/sms`，数字签名密钥填 `WEBHOOK_TOKEN`。不填密钥时，把 token 放进 URL：`http://<host>:<port>/sms?token=YOUR_WEBHOOK_TOKEN`。
+
+VoCat 短信请求体：
+
+```json
+{
+  "event": "sms.received",
+  "number": "发送者号码",
+  "content": "短信正文",
+  "timestamp": "2026-04-15T14:00:00Z",
+  "message": "VoCat 渲染后的通知文本"
+}
+```
+
+分类和转发使用 `number`、`content`、`timestamp`。签名放在 `X-Vocat-Signature: sha256=<hmac-sha256>`，对原始请求体计算，密钥是 `WEBHOOK_TOKEN`。`test`、`call.received`、`automatic_task.completed` 会直接返回成功，不调用分类。
 
 ## 返回格式
 
@@ -54,7 +70,8 @@ Content-Type: application/json
 - 支持 `OpenRouter` 和 `OpenAI` 两种 LLM Provider
 - 使用结构化 JSON 输出做短信分类
 - 支持 Bark 转发
-- 支持 URL 参数 token 鉴权
+- 支持 URL 参数 token 鉴权，以及 VoCat 的 `X-Vocat-Signature` 签名
+- 支持 VoCat `sms.received` Webhook
 - 支持统一的 LLM 推理配置
 
 ## 环境变量

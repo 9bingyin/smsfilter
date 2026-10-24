@@ -2,8 +2,8 @@ import { ZodError } from "zod";
 
 import { AppError } from "./errors";
 import { logger as defaultLogger } from "./logger";
-import { smsPayloadSchema } from "./schemas";
 import type { ProcessResult, SmsDecision, SmsPayload } from "./types";
+import { parseIncomingSms, verifyVocatSignature } from "./vocat";
 
 type Logger = {
   info(message: string, context?: Record<string, unknown>): void;
@@ -38,14 +38,29 @@ export function createApp(deps: AppDependencies) {
       const startedAt = Date.now();
 
       try {
-        assertAuthorized(url, deps.webhookToken);
+        const rawBody = new Uint8Array(await request.arrayBuffer());
+        assertAuthorized(request, url, deps.webhookToken, rawBody);
 
-        const body = await request.json();
-        const payload = smsPayloadSchema.parse(body);
-        const result = await processSms(payload, deps);
+        const incoming = parseIncomingSms(
+          JSON.parse(new TextDecoder().decode(rawBody)),
+        );
+        if (incoming.kind === "skipped") {
+          logger.info("vocat event skipped", {
+            event: incoming.event,
+            duration_ms: Date.now() - startedAt,
+          });
+
+          return Response.json({
+            success: true,
+            skipped: true,
+            event: incoming.event,
+          });
+        }
+
+        const result = await processSms(incoming.payload, deps);
 
         logger.info("sms processed", {
-          sender: payload.sender,
+          sender: incoming.payload.sender,
           forwarded: result.forwarded,
           is_spam: result.decision.is_spam,
           reason: result.decision.reason,
@@ -69,9 +84,18 @@ export function createApp(deps: AppDependencies) {
   };
 }
 
-function assertAuthorized(url: URL, webhookToken: string) {
-  const token = url.searchParams.get("token");
+function assertAuthorized(
+  request: Request,
+  url: URL,
+  webhookToken: string,
+  rawBody: Uint8Array,
+) {
+  const signature = request.headers.get("x-vocat-signature");
+  if (signature && verifyVocatSignature(signature, webhookToken, rawBody)) {
+    return;
+  }
 
+  const token = url.searchParams.get("token");
   if (token !== webhookToken) {
     throw new AppError("Unauthorized", 401, "unauthorized");
   }

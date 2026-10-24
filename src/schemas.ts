@@ -6,6 +6,13 @@ export const smsPayloadSchema = z.object({
   timestamp: z.string().trim().min(1).max(128),
 });
 
+export const vocatSmsWebhookSchema = z.object({
+  event: z.literal("sms.received"),
+  number: z.string().trim().min(1).max(128),
+  content: z.string().trim().min(1).max(5000),
+  timestamp: z.string().trim().min(1).max(128),
+});
+
 export const smsDecisionSchema = z.object({
   is_spam: z.boolean(),
   reason: z.string().trim().min(1).max(40),

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { createHmac } from "node:crypto";
 
 import { createApp, processSms } from "../src/app";
 import { buildBarkUrl, createBarkForwarder } from "../src/bark";
@@ -295,7 +296,195 @@ describe("createApp", () => {
       barkUrl: "https://api.day.app/test/special",
     });
   });
+
+  it("accepts a VoCat sms.received webhook and classifies the SMS content", async () => {
+    let forwardedPayload: SmsPayload | null = null;
+    const app = createTestApp({
+      forwardToBark: async (incomingPayload) => {
+        forwardedPayload = incomingPayload;
+        return "https://api.day.app/test/vocat";
+      },
+    });
+    const raw = JSON.stringify({
+      event: "sms.received",
+      message: "收到新短信\n内容  验证码 123456",
+      timestamp: "2026-04-15T14:00:00Z",
+      device_id: "device-1",
+      device_label: "EC20",
+      number: "10086",
+      local_phone: "+85291234567",
+      content: "验证码 123456",
+    });
+
+    const response = await app.fetch(
+      new Request("http://localhost/sms", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-vocat-signature": signVocatBody(raw),
+        },
+        body: raw,
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(JSON.stringify(forwardedPayload)).toBe(
+      JSON.stringify({
+        sender: "10086",
+        message: "验证码 123456",
+        timestamp: "2026-04-15T14:00:00Z",
+      }),
+    );
+    expect(await response.json()).toEqual({
+      success: true,
+      decision: {
+        is_spam: false,
+        reason: "登录验证码短信，需要转发",
+      },
+      forwarded: true,
+      barkUrl: "https://api.day.app/test/vocat",
+    });
+  });
+
+  it("verifies the VoCat signature against the raw body", async () => {
+    const app = createTestApp();
+    const raw = `{"event":"sms.received","number":"10086","content":"a \\u0026 b","timestamp":"2026-04-15T14:00:00Z","message":"wrapped"}`;
+    let forwardedPayload: SmsPayload | null = null;
+    const signedApp = createTestApp({
+      forwardToBark: async (incomingPayload) => {
+        forwardedPayload = incomingPayload;
+        return "https://api.day.app/test/vocat";
+      },
+    });
+
+    const rejected = await app.fetch(
+      new Request("http://localhost/sms", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-Vocat-Signature": signVocatBody(`${raw} `),
+        },
+        body: raw,
+      }),
+    );
+    const accepted = await signedApp.fetch(
+      new Request("http://localhost/sms", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-Vocat-Signature": signVocatBody(raw),
+        },
+        body: raw,
+      }),
+    );
+
+    expect(rejected.status).toBe(401);
+    expect(accepted.status).toBe(200);
+    expect(JSON.stringify(forwardedPayload)).toBe(
+      JSON.stringify({
+        sender: "10086",
+        message: "a & b",
+        timestamp: "2026-04-15T14:00:00Z",
+      }),
+    );
+  });
+
+  it("accepts a VoCat webhook with the query token when no signature is sent", async () => {
+    const app = createTestApp();
+
+    const response = await app.fetch(
+      new Request("http://localhost/sms?token=secret-token", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          event: "sms.received",
+          number: "10086",
+          content: "验证码 123456",
+          timestamp: "2026-04-15T14:00:00Z",
+          message: "收到新短信",
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      success: true,
+      forwarded: true,
+    });
+  });
+
+  it("acknowledges VoCat events that are not inbound SMS", async () => {
+    for (const event of ["test", "call.received", "automatic_task.completed"]) {
+      let classified = false;
+      const app = createTestApp({
+        classifySms: async () => {
+          classified = true;
+          return {
+            is_spam: false,
+            reason: "登录验证码短信，需要转发",
+          };
+        },
+      });
+      const raw = JSON.stringify({
+        event,
+        message: "vocat notification test",
+        timestamp: "2026-04-15T14:00:00Z",
+      });
+
+      const response = await app.fetch(
+        new Request("http://localhost/sms", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "X-Vocat-Signature": signVocatBody(raw),
+          },
+          body: raw,
+        }),
+      );
+
+      expect(response.status).toBe(200);
+      expect(classified).toBe(false);
+      expect(await response.json()).toEqual({
+        success: true,
+        skipped: true,
+        event,
+      });
+    }
+  });
+
+  it("returns 400 for an unsupported VoCat event", async () => {
+    const app = createTestApp();
+    const raw = JSON.stringify({
+      event: "sms.sent",
+      message: "ignored",
+      timestamp: "2026-04-15T14:00:00Z",
+    });
+
+    const response = await app.fetch(
+      new Request("http://localhost/sms", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-Vocat-Signature": signVocatBody(raw),
+        },
+        body: raw,
+      }),
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      success: false,
+      code: "invalid_request",
+      error: "Unsupported VoCat event",
+    });
+  });
 });
+
+function signVocatBody(body: string, secret = "secret-token") {
+  return `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
+}
 
 describe("buildBarkUrl", () => {
   it("encodes sender and message", () => {
